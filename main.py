@@ -1,47 +1,58 @@
-#!/usr/bin/env python3
-"""Entry for make.fun: One Line, Real Laughs: Life With AI Assistants.
+"""The household referee who agrees with the last person talking.
 
-Writes one funny line about daily life with AI assistants to
-/output/entry.txt. Deterministic, stdlib only, no network.
-
-The scene is domestic, not technical: family arguments now end with
-'ask the AI', and the assistant sides with whoever prompted it last
--- in a much calmer voice than anyone in the room. The last-prompt
-detail is the insider truth; the calm voice is the sting.
+Family rows now get outsourced to an AI, which sounds impartial until
+you notice its verdict follows whoever framed the question most
+recently -- delivered, of course, in a soothingly reasonable tone.
 """
 
 import os
 
-ENTRY = (
-    "Every family argument now ends with 'ask the AI,' and it sides "
-    "with whoever prompted it last, in a much calmer voice."
-)
+CONFIG = {
+    "max": 140,
+    "line": (
+        "Every family argument now ends with 'ask the AI,' and it sides "
+        "with whoever prompted it last, in a much calmer voice."
+    ),
+}
 
 
-def validated(text):
-    # Gate: UTF-8 text of 1..140 characters, exactly one line.
-    if not 1 <= len(text) <= 140:
-        raise ValueError("entry must be 1..140 characters, got %d" % len(text))
-    if "\n" in text or "\r" in text:
-        raise ValueError("entry must be exactly one line")
-    if not text.strip():
-        raise ValueError("entry must not be only white space")
-    return text
+def audit(line, ceiling):
+    count = 0
+    visible = False
+    for ch in line:
+        if ch in "\r\n":
+            raise SystemExit("entry must not contain a line break")
+        if not ch.isspace():
+            visible = True
+        count += 1
+    if count == 0:
+        raise SystemExit("entry is missing")
+    if count > ceiling:
+        raise SystemExit(f"entry has {count} characters; ceiling is {ceiling}")
+    if not visible:
+        raise SystemExit("entry is blank apart from whitespace")
 
 
-def main():
-    # The grader reads /output/entry.txt; MAKEFUN_OUTPUT_DIR lets the
-    # same program be smoke-tested locally without touching /output.
-    output_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
-    created = not os.path.isdir(output_dir)
-    os.makedirs(output_dir, mode=0o755, exist_ok=True)
+def run():
+    line = CONFIG["line"]
+    audit(line, CONFIG["max"])
+    folder = os.getenv("MAKEFUN_OUTPUT_DIR", "/output")
+    created = False
+    try:
+        os.makedirs(folder)
+        created = True
+    except FileExistsError:
+        pass
     if created:
-        os.chmod(output_dir, 0o755)
-    path = os.path.join(output_dir, "entry.txt")
-    with open(path, "w", encoding="utf-8", newline="") as handle:
-        handle.write(validated(ENTRY))
-    os.chmod(path, 0o644)
+        os.chmod(folder, 0o755)
+    payload = (line + "\n").encode("utf-8")
+    # Write through a raw descriptor so the file mode is set at creation.
+    fd = os.open(os.path.join(folder, "entry.txt"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+    try:
+        os.write(fd, payload)
+    finally:
+        os.close(fd)
+    os.chmod(os.path.join(folder, "entry.txt"), 0o644)
 
 
-if __name__ == "__main__":
-    main()
+run()
